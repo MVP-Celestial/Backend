@@ -19,13 +19,14 @@ const Login = () => {
   const [touched, setTouched] = useState({})
   const [serverError, setServerError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [warping, setWarping] = useState(false) // signed in: playing the black-hole exit
 
   const user = useSelector((s) => s.auth.user)
   const loading = useSelector((s) => s.auth.loading)
   const { handleLogin } = useAuth()
   const navigate = useNavigate()
 
-  if (!loading && user) return <Navigate to="/" replace />
+  if (!loading && user && !submitting && !warping) return <Navigate to="/" replace />
 
   const update = (key) => (e) => {
     const next = { ...form, [key]: e.target.value }
@@ -33,9 +34,9 @@ const Login = () => {
     setServerError('')
     if (touched[key]) setErrors(validate(next))
   }
+  // Errors appear only after a submit attempt; after that they update as you type.
   const blur = (key) => () => {
-    setTouched((t) => ({ ...t, [key]: true }))
-    setErrors(validate(form))
+    if (touched[key]) setErrors(validate(form))
   }
 
   const handleSubmit = async (event) => {
@@ -49,7 +50,7 @@ const Login = () => {
     const res = await handleLogin({ email: form.email.trim(), password: form.password })
     setSubmitting(false)
 
-    if (res.ok) navigate('/', { replace: true })
+    if (res.ok) setWarping(true) // AuthLayout plays the warp, then calls onWarped
     else {
       setErrors(res.fieldErrors || {})
       setServerError(res.message || '')
@@ -61,6 +62,8 @@ const Login = () => {
   return (
     <AuthLayout
       mode="login"
+      warp={warping}
+      onWarped={() => navigate('/', { replace: true, state: { fromWarp: true } })}
       eyebrow="Welcome back"
       title="Welcome back"
       subtitle="Sign in to pick up your threads where you left them."

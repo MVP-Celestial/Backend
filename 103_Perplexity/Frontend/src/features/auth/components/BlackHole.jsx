@@ -23,6 +23,7 @@ uniform float uCell;    // dither cell size in device px
 uniform vec2  uMouse;   // pointer in device px (GL coords)
 uniform float uHover;   // 0..1 pointer present on the page
 uniform float uBoost;   // 0..1 pointer close to the hole
+uniform float uCollapse; // 0..1 sign-in: everything spirals in, the horizon swallows the screen
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -116,6 +117,10 @@ void main() {
   vec2 fc = (cell + 0.5) * uCell;
   vec2 p = (fc - uCenter) / uScale;
 
+  // sign-in collapse amount (0..1). Only the surrounding space is affected; the
+  // hole itself never rotates, it only grows.
+  float k = uCollapse;
+
   // the cursor is a small gravitational lens: dots near it are pulled outward
   vec2 m = (uMouse - uCenter) / uScale;
   vec2 dm = p - m;
@@ -132,7 +137,8 @@ void main() {
 
   float t = uTime;
   float r = length(p);
-  float rh = 0.27;                                   // event horizon radius
+  // event horizon radius; during the collapse it grows until it fills the screen
+  float rh = 0.27 * (1.0 + 9.0 * k * k * k);
   float L = 0.0;
 
   // accretion disk: thin, steeply inclined, with dark lanes and a dark gap
@@ -173,6 +179,13 @@ void main() {
   // hole is bent, so background stars crowd into a ring around it
   float rr2 = max(r * r, 1e-4);
   vec2 bp = p * (1.0 + (rh * rh * 1.1) / rr2);
+  if (k > 0.0) {
+    // frame dragging: space near the hole is swept around and drawn inward
+    float drag = k * k * 2.2 / (r + 0.35);
+    bp = vec2(cos(drag) * bp.x - sin(drag) * bp.y, sin(drag) * bp.x + cos(drag) * bp.y);
+    bp *= 1.0 + 3.5 * k * k;
+    p0 = vec2(cos(drag) * p0.x - sin(drag) * p0.y, sin(drag) * p0.x + cos(drag) * p0.y) * (1.0 + 3.5 * k * k);
+  }
   vec3 sky = vec3(0.0);
   sky += starLayer(bp, 0.045, 0.55, 0.06, t) * 0.55;
   sky += starLayer(bp + 3.1, 0.09, 0.45, 0.07, t * 0.8) * 0.9;
@@ -279,6 +292,7 @@ void main() {
   L = ((disk + lens * (1.0 + flare) + ring + flare * arc * 0.8) * energy + halo) * ignite + cursorRing;
   // the shadow stays black, except where the near side of the disk crosses in front of it
   if (r < rh) L = p.y < 0.0 ? disk * ignite * energy : 0.0;
+  L *= 1.0 - smoothstep(0.35, 0.8, k);           // swallowed by the growing horizon
   // soft tone map (no flat white blow-out) and a small floor so empty space stays black
   L = 1.0 - exp(-max(L - 0.02, 0.0) * 1.35);
   L = clamp(L, 0.0, 1.0);
@@ -288,7 +302,7 @@ void main() {
   float lv = floor(L * 4.0 + th) / 4.0;
   vec3 hot = heat(lv);
   vec3 sk = floor(clamp(bg, 0.0, 1.0) * 3.0 + th) / 3.0;
-  gl_FragColor = vec4(max(hot, sk), 1.0);
+  gl_FragColor = vec4((max(hot, sk)) * (1.0 - smoothstep(0.82, 1.0, k)), 1.0);
 }
 `
 
@@ -300,8 +314,10 @@ function compile(gl, type, src) {
   return s
 }
 
-export default function BlackHole({ className = '' }) {
+export default function BlackHole({ className = '', collapse = false }) {
   const canvasRef = useRef(null)
+  const collapseRef = useRef(collapse)
+  collapseRef.current = collapse
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
@@ -330,7 +346,7 @@ export default function BlackHole({ className = '' }) {
     gl.enableVertexAttribArray(aPos)
     gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0)
 
-    const u = Object.fromEntries(['uRes', 'uCenter', 'uScale', 'uTime', 'uIntro', 'uCell', 'uMouse', 'uHover', 'uBoost'].map((n) => [n, gl.getUniformLocation(prog, n)]))
+    const u = Object.fromEntries(['uRes', 'uCenter', 'uScale', 'uTime', 'uIntro', 'uCell', 'uMouse', 'uHover', 'uBoost', 'uCollapse'].map((n) => [n, gl.getUniformLocation(prog, n)]))
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
     // pointer state, eased every frame
@@ -359,7 +375,10 @@ export default function BlackHole({ className = '' }) {
       gl.uniform1f(u.uCell, 1) // each canvas pixel is one dither cell
     }
 
+    let collapseStart = 0
+    let collapseK = 0
     const draw = (t, intro) => {
+      gl.uniform1f(u.uCollapse, collapseK)
       const { dpr, cx, cy, h } = geo
       // the hole leans a little toward the cursor (parallax)
       gl.uniform2f(u.uCenter, (cx + ease.ox) * dpr, (h - cy - ease.oy) * dpr)
@@ -403,7 +422,12 @@ export default function BlackHole({ className = '' }) {
       ease.boost += (near - ease.boost) * k
       ease.ox += ((ptr.inside ? dx * 0.025 : 0) - ease.ox) * k
       ease.oy += ((ptr.inside ? dy * 0.025 : 0) - ease.oy) * k
-      simTime += dt * (1 + 1.8 * ease.boost) // spins faster when you get close
+      // sign-in collapse: ~1.1s, accelerating
+      if (collapseRef.current) {
+        if (!collapseStart) collapseStart = now
+        collapseK = Math.min(1, (now - collapseStart) / 1550) // matches the card's 1.5s infall
+      }
+      simTime += dt * (1 + 1.8 * ease.boost + 1.5 * collapseK) // spins faster when you get close / while collapsing
       const s = (now - start) / 1000
       draw(simTime, Math.min(1, s / 1.8)) // 1.8s ignition
       raf = requestAnimationFrame(loop)

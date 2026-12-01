@@ -65,9 +65,9 @@ const Register = () => {
     setServerError('')
     if (touched[key]) setErrors(validate(next))
   }
+  // Errors appear only after a submit attempt; after that they update as you type.
   const blur = (key) => () => {
-    setTouched((t) => ({ ...t, [key]: true }))
-    setErrors(validate(form))
+    if (touched[key]) setErrors(validate(form))
   }
 
   const handleSubmit = async (event) => {

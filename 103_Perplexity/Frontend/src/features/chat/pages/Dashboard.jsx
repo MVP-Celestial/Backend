@@ -92,6 +92,12 @@ const Dashboard = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [incognito, setIncognito] = useState(false)
   const navigate = useNavigate()
+  // arrived from the sign-in warp: fade/zoom the app in out of the black
+  const [emerge] = useState(() => !!window.history.state?.usr?.fromWarp)
+  useEffect(() => {
+    // play it once: a refresh shouldn't replay the entrance
+    if (emerge) window.history.replaceState({ ...window.history.state, usr: null }, '')
+  }, [emerge])
   const { pathname } = useLocation()
   const [searchParams] = useSearchParams()
   // which page the main area shows; the sidebar stays mounted across all of them
@@ -465,9 +471,15 @@ const Dashboard = () => {
   }
 
   return (
-    <div className={dark ? 'dark' : ''}>
+    <div className={`${dark ? 'dark' : ''} ${emerge ? 'app-emerge' : ''}`}>
       <div className="flex h-screen overflow-hidden bg-[#FAF8F4] dark:bg-[#131314] text-[#1B1B1B] dark:text-[#E8E6E3] font-['Inter']">
         <style>{`
+          @keyframes appEmerge {
+            from { opacity: 0; transform: scale(1.06); filter: blur(10px) brightness(1.6); }
+            to   { opacity: 1; transform: none; filter: none; }
+          }
+          .app-emerge { animation: appEmerge .8s cubic-bezier(.2,.8,.2,1); background: #000; }
+          @media (prefers-reduced-motion: reduce) { .app-emerge { animation: none } }
           @keyframes caretBlink { 0%, 100% { opacity: .55 } 50% { opacity: 0 } }
           .is-streaming > :last-child::after {
             content: ''; display: inline-block; width: .45em; height: 1.05em;

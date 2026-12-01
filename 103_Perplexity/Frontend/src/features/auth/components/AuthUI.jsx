@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react'
 import BlackHole from './BlackHole'
@@ -50,8 +50,83 @@ const AUTH_CSS = `
 // `mode` ('login' | 'register') shows the Sign in / Create account switch.
 // (`eyebrow` is accepted for compatibility but intentionally not rendered.)
 // eslint-disable-next-line no-unused-vars
-export function AuthLayout({ eyebrow, mode, title, subtitle, children, footer }) {
+export function AuthLayout({ eyebrow, mode, title, subtitle, children, footer, warp = false, onWarped }) {
   const panelRef = useRef(null)
+  const contentRef = useRef(null)
+
+  // Sign-in exit (~1.5s): the card spirals into the black hole while the shader
+  // collapses the horizon over the screen; then onWarped() navigates home.
+  // The motion is one continuous curve sampled into 60 keyframes (no velocity
+  // jumps between hand-made steps). Transform/opacity/filter only.
+  useEffect(() => {
+    if (!warp) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduce) { onWarped?.(); return }
+
+    const DURATION = 1500
+    const anims = []
+    const panel = panelRef.current
+    const content = contentRef.current
+
+    // logo + tagline simply fade
+    content?.querySelectorAll('[data-warp-fade]').forEach((el) => {
+      anims.push(el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, easing: 'ease-out', fill: 'forwards' }))
+    })
+
+    if (panel) {
+      // the moving card drops its backdrop blur (expensive to recomposite every frame)
+      panel.style.backdropFilter = 'none'
+      panel.style.background = 'rgba(14,12,10,0.88)'
+      panel.style.willChange = 'transform, opacity, filter'
+
+      const wide = window.innerWidth >= 1024
+      const hx = wide ? window.innerWidth * 0.66 : window.innerWidth * 0.5
+      const hy = wide ? window.innerHeight * 0.5 : window.innerHeight * 0.19
+      const rect = panel.getBoundingClientRect()
+      const cx = rect.left + rect.width / 2
+      const cy = rect.top + rect.height / 2
+      const R0 = Math.hypot(cx - hx, cy - hy)
+      const th0 = Math.atan2(cy - hy, cx - hx)      // angle of the card as seen from the hole
+      const SWEEP = -1.25                            // radians of orbit, same sense as the disk
+      const th0deg = (th0 * 180) / Math.PI
+
+      // E: 0 -> 1, starts at rest, accelerates smoothly into the plunge
+      const E = (u) => u * u * (0.35 + 0.65 * u)
+      const frames = []
+      const N = 60
+      for (let i = 0; i <= N; i++) {
+        const u = i / N
+        const e = E(u)
+        const R = R0 * (1 - e)
+        const th = th0 + SWEEP * Math.pow(e, 1.4)    // orbit swings faster as it falls in
+        const dx = hx + R * Math.cos(th) - cx
+        const dy = hy + R * Math.sin(th) - cy
+        const turn = ((th - th0) * 180) / Math.PI     // the card turns with its orbit
+        const size = Math.pow(1 - e, 0.75)
+        const radial = Math.max(0.002, size * (1 + 2.2 * e * e))      // stretched toward the hole
+        const tangential = Math.max(0.002, size * (1 - 0.75 * e))     // squeezed across it
+        // heat up near the disk, then redshift and dim at the horizon
+        const heat = Math.sin(Math.min(1, e / 0.75) * Math.PI) * 0.9
+        const red = Math.max(0, (e - 0.55) / 0.45)
+        frames.push({
+          offset: u,
+          transform:
+            `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${turn.toFixed(2)}deg) ` +
+            `rotate(${th0deg.toFixed(2)}deg) scale(${radial.toFixed(4)}, ${tangential.toFixed(4)}) rotate(${(-th0deg).toFixed(2)}deg)`,
+          filter:
+            `drop-shadow(0 0 ${(28 * heat).toFixed(1)}px rgba(255,170,60,${(0.55 * heat).toFixed(2)})) ` +
+            `sepia(${(0.25 * heat + red).toFixed(2)}) saturate(${(1 + 2 * red).toFixed(2)}) ` +
+            `hue-rotate(${(-38 * red).toFixed(1)}deg) brightness(${(1 + 0.25 * heat - 0.85 * red).toFixed(2)})`,
+          opacity: u < 0.88 ? 1 : Math.max(0, 1 - (u - 0.88) / 0.12),
+        })
+      }
+      anims.push(panel.animate(frames, { duration: DURATION, easing: 'linear', fill: 'forwards' }))
+    }
+
+    const done = setTimeout(() => onWarped?.(), DURATION + 150)
+    return () => { clearTimeout(done); anims.forEach((x) => x.cancel()) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [warp])
 
   const onMove = (e) => {
     const el = panelRef.current
@@ -68,13 +143,13 @@ export function AuthLayout({ eyebrow, mode, title, subtitle, children, footer })
       <style>{AUTH_CSS}</style>
 
       <div className="absolute inset-x-0 top-0 h-[38vh] lg:inset-0 lg:h-auto">
-        <BlackHole className="h-full w-full" />
+        <BlackHole className="h-full w-full" collapse={warp} />
         <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-b from-transparent to-black lg:hidden" />
         <div aria-hidden="true" className="absolute inset-y-0 left-0 hidden w-[50%] bg-gradient-to-r from-black/80 via-black/50 to-transparent lg:block" />
       </div>
 
-      <div className="relative flex min-h-dvh flex-col px-5 pt-[30vh] pb-8 sm:px-12 lg:pt-0">
-        <header className="hidden items-center pt-10 lg:flex">
+      <div ref={contentRef} inert={warp} className="relative flex min-h-dvh flex-col px-5 pt-[30vh] pb-8 sm:px-12 lg:pt-0">
+        <header data-warp-fade className="hidden items-center pt-10 lg:flex">
           <Brand size={17} />
         </header>
 
@@ -96,7 +171,7 @@ export function AuthLayout({ eyebrow, mode, title, subtitle, children, footer })
           </div>
         </main>
 
-        <p className="hidden text-[12px] text-[#5E5852] lg:block">Answers with sources, from the live web.</p>
+        <p data-warp-fade className="hidden text-[12px] text-[#5E5852] lg:block">Answers with sources, from the live web.</p>
       </div>
     </div>
   )
