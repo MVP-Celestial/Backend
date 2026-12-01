@@ -1,2 +1,14 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* Send button: metal-fx hides its whole wrapper (button included) until the
+   WebGL shader has drawn a frame. If that frame is late or never comes, the
+   button must still be there, so force it visible... */
+.send-metal.metal-fx-root {
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+/* ...and give it a plain ring for as long as the metal isn't drawn. */
+.send-metal.metal-fx-root[style*="visibility: hidden"] button {
+  box-shadow: inset 0 0 0 2px rgba(142, 123, 190, 0.65) !important;
+}

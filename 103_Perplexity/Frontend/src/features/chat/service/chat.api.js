@@ -11,8 +11,8 @@ export const getChats = async () => {
   return response.data;
 };
 
-export const sendMessage = async ({ message , chatId }) => {
-   const response = await api.post("/message", { message, chatId });
+export const sendMessage = async ({ message, chatId, model, context, socketId, requestId, signal }) => {
+   const response = await api.post("/message", { message, chatId, model, context, socketId, requestId }, { signal });
    return response.data;
 }
 
@@ -25,3 +25,18 @@ export const deleteChat = async (chatId) => {
   const response = await api.delete(`/delete/${chatId}`);
   return response.data;
 }
+
+export const updateChat = async (chatId, updates) => {
+  const response = await api.patch(`/chats/${chatId}`, updates);
+  return response.data;
+}
+
+export const setMessageFeedback = async (messageId, feedback) => {
+  const response = await api.patch(`/messages/${messageId}/feedback`, { feedback });
+  return response.data;
+}
+
+export const getModels = async () => {
+  const response = await api.get("/models");
+  return response.data;
+};

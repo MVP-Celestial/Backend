@@ -46,9 +46,14 @@ const messageSchema = new mongoose.Schema(
       default: null,
     },
     citations: [citationSchema],
+    feedback: {
+      type: String,
+      enum: ["up", "down", null],
+      default: null,
+    },
     model: {
       type: String,
-      default: "gpt-4o-mini",
+      default: "gemini-3.5-flash-lite",
     },
     tokensUsed: {
       type: Number,

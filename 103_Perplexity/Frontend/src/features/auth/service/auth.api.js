@@ -5,9 +5,9 @@ const api = axios.create({
     withCredentials: true, // Include cookies in requests
 })
 
-export async function register({email, username, password}) {
+export async function register({name, email, username, password}) {
 
-    const response = await api.post('/auth/register', { email, username, password })
+    const response = await api.post('/auth/register', { name, email, username, password })
     return response.data
 }
 
@@ -19,6 +19,11 @@ export async function login({email, password}) {
 export async function getMe() {
 
     const response = await api.get('/auth/get-me')
+    return response.data
+}
+
+export async function logout() {
+    const response = await api.post('/auth/logout')
     return response.data
 }
 

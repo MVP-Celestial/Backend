@@ -29,6 +29,14 @@ export const router = createBrowserRouter([
         </Protected>
     },
 
+    // same app shell, different page in the main area
+    ...["/library", "/images", "/discover", "/finance"].map((path) => ({
+        path,
+        element: <Protected>
+            <Dashboard />
+        </Protected>
+    })),
+
     {
         path: "/dashboard",
         element: <Navigate to="/" replace />

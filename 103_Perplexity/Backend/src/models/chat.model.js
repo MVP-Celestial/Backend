@@ -19,6 +19,10 @@ const chatSchema = new mongoose.Schema(
       enum: ["active", "archived"],
       default: "active",
     },
+    pinned: {
+      type: Boolean,
+      default: false,
+    },
     visibility: {
       type: String,
       enum: ["private", "shared"],

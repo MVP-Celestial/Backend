@@ -94,7 +94,7 @@ export async function verifyEmail(req, res) {
 export async function login(req, res) {
     const { email, password } = req.body;
 
-    const user = await userModel.findOne({ email });
+    const user = await userModel.findOne({ email }).select("+password");
 
     if (!user) {
         return res.status(400).json({
@@ -103,7 +103,7 @@ export async function login(req, res) {
         });
     }
 
-    if(!password) {
+    if (user.password !== password) {
         return res.status(400).json({
             success: false,
             message: "Invalid password"
@@ -154,4 +154,9 @@ export async function getMe(req, res) {
         success: true,
         user
     });
+}
+
+export async function logout(req, res) {
+    res.clearCookie("token");
+    res.status(200).json({ success: true, message: "Logged out" });
 }

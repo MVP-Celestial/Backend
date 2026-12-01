@@ -1,46 +1,65 @@
-import { useDispatch} from 'react-redux'
-import {register , login, getMe} from '../service/auth.api'
+import { useDispatch } from 'react-redux'
+import { register, login, getMe } from '../service/auth.api'
 import { setUser, setLoading, setError } from '../auth.slice'
+
+// Turns an axios error into { message, fieldErrors } so forms can show it.
+function parseError(error, fallback) {
+    const data = error.response?.data
+    const fieldErrors = {}
+    if (Array.isArray(data?.errors)) {
+        data.errors.forEach(({ field, message }) => {
+            if (field && !fieldErrors[field]) fieldErrors[field] = message
+        })
+    }
+    let message = data?.message || null
+    if (!message && !Object.keys(fieldErrors).length) {
+        message = error.response ? fallback : 'Cannot reach the server. Check your connection.'
+    }
+    return { message, fieldErrors }
+}
 
 export function useAuth() {
     const dispatch = useDispatch()
 
-    async function handleRegister({email, username, password}) {
-
-        try{
-            dispatch(setLoading(true))
-            await register({email, username, password})
-        }catch(error){
-            dispatch(setError(error.response?.data?.message || 'Registration failed'))
-        }finally {
-            dispatch(setLoading(false))
+    // Returns { ok: true } or { ok: false, message, fieldErrors }
+    async function handleRegister({ name, email, username, password }) {
+        dispatch(setError(null))
+        try {
+            await register({ name, email, username, password })
+            return { ok: true }
+        } catch (error) {
+            const parsed = parseError(error, 'Registration failed')
+            dispatch(setError(parsed.message))
+            return { ok: false, ...parsed }
         }
     }
 
-    async function handleLogin({email, password}) {
-    
-        try{
-            dispatch(setLoading(true))
-            const data = await login({email, password})
+    // Returns { ok: true } or { ok: false, message, fieldErrors }
+    async function handleLogin({ email, password }) {
+        dispatch(setError(null))
+        try {
+            const data = await login({ email, password })
             dispatch(setUser(data.user))
-        }catch(error){
-            dispatch(setError(error.response?.data?.message || 'Login failed'))
-        }finally {
-            dispatch(setLoading(false))
+            // fetch the full profile (email etc.) for the dashboard
+            getMe().then((me) => dispatch(setUser(me.user))).catch(() => {})
+            return { ok: true }
+        } catch (error) {
+            const parsed = parseError(error, 'Login failed')
+            dispatch(setError(parsed.message))
+            return { ok: false, ...parsed }
         }
     }
-    
+
     async function handleGetMe() {
-    
-        try{
+        try {
             dispatch(setLoading(true))
             const data = await getMe()
             dispatch(setUser(data.user))
-    }catch(error){
-        dispatch(setError(error.response?.data?.message || 'Failed to fetch user data'))
-    }finally {
-        dispatch(setLoading(false))
-    }
+        } catch {
+            dispatch(setUser(null))
+        } finally {
+            dispatch(setLoading(false))
+        }
     }
 
     return {
@@ -49,5 +68,3 @@ export function useAuth() {
         handleGetMe,
     }
 }
-
-
