@@ -5,12 +5,12 @@ import BlackHole from './BlackHole'
 import { Brand } from '../../shared/Brand'
 
 /*
- * Auth design tokens
- *   void   #000000   space          ivory #F6EBDD  text + primary button
- *   ash    #8E8780   secondary      gold  #FFB347  the only accent (from the disk)
- *   glass  rgba(14,12,10,.55) + blur, hairline rgba(255,255,255,.08)
- * The black hole stays the bold element; the panel is quiet glass that answers
- * the cursor (spotlight), focus (gold underline) and hover (button sheen).
+ * Auth design tokens (translucent, command-palette style)
+ *   glass   gradient rgba(40,40,44,.72) -> rgba(14,14,16,.82) + blur 28px, saturate
+ *   text    #EDEDEF   muted #8B8B93   faint #5F5F66   hairline rgba(255,255,255,.08)
+ *   rows    rgba(255,255,255,.045) -> hover .065 -> focus .09 (like a selected list row)
+ *   accent  #FFB347 (brand gold, from the black hole), used sparingly
+ * Type: Inter. Heading 31px semibold, description 15px muted, labels 13px medium.
  */
 
 const AUTH_CSS = `
@@ -18,30 +18,41 @@ const AUTH_CSS = `
   .auth-input:-webkit-autofill,
   .auth-input:-webkit-autofill:hover,
   .auth-input:-webkit-autofill:focus {
-    -webkit-text-fill-color: #F6EBDD;
-    caret-color: #F6EBDD;
-    -webkit-box-shadow: 0 0 0 1000px #0E0C0A inset;
+    -webkit-text-fill-color: #EDEDEF;
+    caret-color: #EDEDEF;
+    -webkit-box-shadow: 0 0 0 1000px #17171A inset;
     transition: background-color 9999s ease-out 0s;
   }
-  /* the panel's cursor spotlight */
-  .auth-panel::before {
-    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-    background: radial-gradient(420px circle at var(--mx, 50%) var(--my, -20%), rgba(255,179,71,.10), transparent 60%);
+  /* glass column: a soft diagonal light streak, like light across frosted glass */
+  .auth-glass::before {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.045) 48%, transparent 62%);
+  }
+  /* cursor spotlight on the glass */
+  .auth-glass::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(520px circle at var(--mx, 50%) var(--my, -20%), rgba(255,255,255,.055), transparent 60%);
     opacity: var(--spot, 0); transition: opacity .4s ease;
   }
-  .auth-panel::after {
-    content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; padding: 1px;
-    background: radial-gradient(260px circle at var(--mx, 50%) var(--my, -20%), rgba(255,179,71,.45), transparent 70%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor; mask-composite: exclude;
-    opacity: var(--spot, 0); transition: opacity .4s ease;
+  /* Sign in <-> Create account: page switch via the View Transitions API */
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+  /* keep the live black hole on screen: show the old canvas, hide the new one until it's drawn */
+  ::view-transition-old(auth-space) { animation: none; }
+  ::view-transition-new(auth-space) { display: none; }
+  ::view-transition-old(auth-form) { animation: authFormOut .2s ease-in both; }
+  ::view-transition-new(auth-form) { animation: authFormIn .42s cubic-bezier(.2,.8,.2,1) .08s both; }
+  ::view-transition-group(auth-pill) { animation-duration: .38s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+  @keyframes authFormOut { to { opacity: 0; transform: translateY(-10px); filter: blur(4px); } }
+  @keyframes authFormIn { from { opacity: 0; transform: translateY(12px); filter: blur(4px); } }
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-old(auth-form), ::view-transition-new(auth-form), ::view-transition-group(auth-pill) { animation: none; }
   }
   /* button sheen */
   @keyframes auth-sheen { from { transform: translateX(-120%) skewX(-20deg) } to { transform: translateX(220%) skewX(-20deg) } }
   .auth-btn:hover .auth-sheen { animation: auth-sheen .9s ease-out }
   @media (prefers-reduced-motion: reduce) {
     .auth-btn:hover .auth-sheen { animation: none }
-    .auth-panel::before, .auth-panel::after { transition: none }
+    .auth-glass::after { transition: none }
   }
 `
 
@@ -74,9 +85,6 @@ export function AuthLayout({ eyebrow, mode, title, subtitle, children, footer, w
     })
 
     if (panel) {
-      // the moving card drops its backdrop blur (expensive to recomposite every frame)
-      panel.style.backdropFilter = 'none'
-      panel.style.background = 'rgba(14,12,10,0.88)'
       panel.style.willChange = 'transform, opacity, filter'
 
       const wide = window.innerWidth >= 1024
@@ -128,76 +136,83 @@ export function AuthLayout({ eyebrow, mode, title, subtitle, children, footer, w
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [warp])
 
+  const glassRef = useRef(null)
   const onMove = (e) => {
-    const el = panelRef.current
+    const el = glassRef.current
     if (!el) return
     const r = el.getBoundingClientRect()
     el.style.setProperty('--mx', `${e.clientX - r.left}px`)
     el.style.setProperty('--my', `${e.clientY - r.top}px`)
     el.style.setProperty('--spot', '1')
   }
-  const onLeave = () => panelRef.current?.style.setProperty('--spot', '0')
+  const onLeave = () => glassRef.current?.style.setProperty('--spot', '0')
 
   return (
-    <div className="dark relative min-h-dvh overflow-hidden bg-black text-[#F6EBDD] font-['Inter'] [color-scheme:dark] selection:bg-[#FFB347]/30">
+    <div className="dark relative min-h-dvh overflow-hidden bg-black text-[#EDEDEF] font-['Inter'] antialiased [color-scheme:dark] selection:bg-white/20">
       <style>{AUTH_CSS}</style>
 
-      <div className="absolute inset-x-0 top-0 h-[38vh] lg:inset-0 lg:h-auto">
+      <div className="absolute inset-x-0 top-0 h-[38vh] lg:inset-0 lg:h-auto" style={{ viewTransitionName: 'auth-space' }}>
         <BlackHole className="h-full w-full" collapse={warp} />
         <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-b from-transparent to-black lg:hidden" />
-        <div aria-hidden="true" className="absolute inset-y-0 left-0 hidden w-[50%] bg-gradient-to-r from-black/80 via-black/50 to-transparent lg:block" />
+        {/* desktop: space fades to black toward the left, crisp on the right */}
+        <div aria-hidden="true" className="absolute inset-0 hidden bg-[linear-gradient(to_right,#000_0%,rgba(0,0,0,0.9)_12%,rgba(0,0,0,0.6)_20%,rgba(0,0,0,0.22)_26%,transparent_31%)] lg:block" />
       </div>
 
-      <div ref={contentRef} inert={warp} className="relative flex min-h-dvh flex-col px-5 pt-[30vh] pb-8 sm:px-12 lg:pt-0">
-        <header data-warp-fade className="hidden items-center pt-10 lg:flex">
-          <Brand size={17} />
-        </header>
+      <div ref={contentRef} inert={warp} className="relative flex min-h-dvh pt-[30vh] lg:pt-0">
+        {/* full-height translucent column (phones: a sheet below the black hole) */}
+        <section
+          onPointerMove={onMove}
+          onPointerLeave={onLeave}
+          className="relative flex w-full flex-col lg:min-h-dvh lg:w-[min(560px,46vw)]"
+        >
+          {/* phones: plain dark sheet under the black hole band (desktop: no panel at all) */}
+          <div ref={glassRef} data-warp-fade aria-hidden="true" className="absolute inset-0 rounded-t-[28px] bg-black lg:hidden" />
 
-        <main className="flex flex-1 items-center py-6">
-          <div
-            ref={panelRef}
-            onPointerMove={onMove}
-            onPointerLeave={onLeave}
-            className="auth-panel relative w-full max-w-[440px] rounded-[28px] border border-white/[0.08] bg-[rgba(14,12,10,0.55)] p-7 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-9 lg:ml-[5vw]"
-          >
-            {mode && <ModeSwitch mode={mode} />}
+          <header data-warp-fade className="relative hidden items-center px-12 pt-10 lg:flex">
+            <Brand size={17} />
+          </header>
 
-            <h1 className="font-['Fraunces'] text-[32px] sm:text-[38px] font-normal leading-[1.05] tracking-[-0.02em] text-balance">
-              {title}
-            </h1>
-            {subtitle && <p className="mt-2.5 text-[15px] leading-relaxed text-[#8E8780]">{subtitle}</p>}
-            <div className="mt-8">{children}</div>
-            {footer && <p className="mt-7 text-center text-[14px] text-[#8E8780]">{footer}</p>}
-          </div>
-        </main>
+          <main className="relative flex flex-1 items-start justify-center px-6 pt-8 pb-10 sm:px-12 lg:items-center lg:pt-0">
+            <div ref={panelRef} style={{ viewTransitionName: 'auth-form' }} className="relative w-full max-w-[400px] [text-shadow:0_1px_12px_rgba(0,0,0,0.55)]">
+              {mode && <ModeSwitch mode={mode} />}
 
-        <p data-warp-fade className="hidden text-[12px] text-[#5E5852] lg:block">Answers with sources, from the live web.</p>
+              <h1 className="text-[30px] sm:text-[32px] font-semibold leading-[1.15] tracking-[-0.025em] text-balance">
+                {title}
+              </h1>
+              {subtitle && <p className="mt-2 text-[15px] leading-relaxed text-[#8B8B93]">{subtitle}</p>}
+              <div className="mt-8">{children}</div>
+              {footer && <p className="mt-7 text-center text-[14px] text-[#8B8B93]">{footer}</p>}
+            </div>
+          </main>
+
+        </section>
       </div>
     </div>
   )
 }
 
-// Sign in / Create account switch; the gold-tinted pill marks the current page.
+// Sign in / Create account: a segmented control; the raised segment is the current page.
 function ModeSwitch({ mode }) {
   const tab = (to, id, label) => (
     <Link
       to={to}
+      viewTransition
       aria-current={mode === id ? 'page' : undefined}
-      className={`relative z-10 flex-1 rounded-full py-2 text-center text-[13.5px] font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFB347]/50 ${
-        mode === id ? 'text-black' : 'text-[#8E8780] hover:text-[#F6EBDD]'
+      className={`relative z-10 flex-1 rounded-lg py-2 text-center text-[13px] font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 ${
+        mode === id ? 'text-[#EDEDEF]' : 'text-[#8B8B93] hover:text-[#EDEDEF]'
       }`}
     >
       {label}
     </Link>
   )
   return (
-    <nav aria-label="Account" className="relative mb-8 flex rounded-full border border-white/[0.08] bg-white/[0.03] p-1">
+    <nav aria-label="Account" className="relative mb-9 flex rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
       <span
         aria-hidden="true"
-        className={`absolute inset-y-1 w-[calc(50%-4px)] rounded-full bg-[#F6EBDD] shadow-[0_4px_16px_-4px_rgba(255,179,71,0.5)] transition-transform duration-300 ease-out ${
+        className={`absolute inset-y-1 w-[calc(50%-4px)] rounded-lg bg-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-transform duration-300 ease-out ${
           mode === 'register' ? 'translate-x-full' : 'translate-x-0'
         }`}
-        style={{ left: 4 }}
+        style={{ left: 4, viewTransitionName: 'auth-pill' }}
       />
       {tab('/login', 'login', 'Sign in')}
       {tab('/register', 'register', 'Create account')}
@@ -206,63 +221,52 @@ function ModeSwitch({ mode }) {
 }
 
 /**
- * Text box with a floating label: the label sits inside the box and glides up
- * when you focus or type. A gold line draws out from the centre on focus.
+ * Text box styled like a command-palette row: label above, an icon tile, and a
+ * row that brightens on hover and lights up on focus (like a selected item).
  * Password fields get a show/hide toggle and a Caps Lock warning.
  */
-export function Field({ label, error, hint, type = 'text', icon: Icon, right, className = '', placeholder, onKeyDown, onKeyUp, onBlur, ...props }) {
+export function Field({ label, error, hint, type = 'text', icon: Icon, right, className = '', onKeyDown, onKeyUp, onBlur, ...props }) {
   const id = useId()
   const [show, setShow] = useState(false)
   const [caps, setCaps] = useState(false)
   const isPassword = type === 'password'
   const checkCaps = (e) => { if (isPassword && e.getModifierState) setCaps(e.getModifierState('CapsLock')) }
   const message = error || (isPassword && caps ? 'Caps Lock is on' : hint)
-  const pad = Icon ? 'pl-11' : 'pl-4'
 
   return (
     <div className={className}>
-      {right && <div className="mb-1.5 flex justify-end">{right}</div>}
+      <div className="mb-2 flex items-baseline justify-between">
+        <label htmlFor={id} className="text-[13px] font-medium text-[#A1A1AA]">{label}</label>
+        {right}
+      </div>
       <div
-        className={`group relative h-[58px] overflow-hidden rounded-2xl border bg-white/[0.035] transition-[border-color,background-color,box-shadow] duration-200
+        className={`group relative flex h-12 items-center gap-3 rounded-xl border px-2 transition-[background-color,border-color,box-shadow] duration-150
           ${error
-            ? 'border-[#FF6B6B]/55 bg-[#FF6B6B]/[0.04]'
-            : 'border-white/[0.09] hover:border-white/[0.16] hover:bg-white/[0.05] focus-within:border-[#FFB347]/45 focus-within:bg-white/[0.06] focus-within:shadow-[0_0_0_4px_rgba(255,179,71,0.08)]'}`}
+            ? 'border-[#FF6B6B]/50 bg-[#1F1416]'
+            : 'border-white/[0.1] bg-[#17171A] hover:bg-[#1C1C20] focus-within:border-white/[0.2] focus-within:bg-[#202024] focus-within:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_0_0_3px_rgba(255,255,255,0.04)]'}`}
       >
         {Icon && (
-          <Icon
-            size={17}
-            strokeWidth={1.7}
+          <span
             aria-hidden="true"
-            className={`pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 transition-colors duration-200 ${error ? 'text-[#FF8A8A]' : 'text-[#6F6861] group-focus-within:text-[#FFB347]'}`}
-          />
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors duration-150 ${
+              error
+                ? 'border-[#FF6B6B]/30 bg-[#FF6B6B]/10 text-[#FF8A8A]'
+                : 'border-white/[0.08] bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-[#8B8B93] group-focus-within:border-[#FFB347]/30 group-focus-within:from-[#FFB347]/25 group-focus-within:to-[#FFB347]/5 group-focus-within:text-[#FFC47A]'
+            }`}
+          >
+            <Icon size={16} strokeWidth={1.8} />
+          </span>
         )}
         <input
           id={id}
           type={isPassword && show ? 'text' : type}
-          placeholder={placeholder || ' '}
           aria-invalid={!!error}
           aria-describedby={message ? `${id}-msg` : undefined}
           onKeyDown={(e) => { checkCaps(e); onKeyDown?.(e) }}
           onKeyUp={(e) => { checkCaps(e); onKeyUp?.(e) }}
           onBlur={(e) => { setCaps(false); onBlur?.(e) }}
-          className={`auth-input peer h-full w-full bg-transparent pt-[18px] text-[15.5px] text-[#F6EBDD] outline-none placeholder:text-transparent focus:placeholder:text-[#5A544E] ${pad} ${isPassword ? 'pr-12' : 'pr-4'}`}
+          className={`auth-input h-full min-w-0 flex-1 bg-transparent text-[15px] text-[#EDEDEF] outline-none placeholder:text-[#6B6B73] ${Icon ? '' : 'pl-2'} ${isPassword ? 'pr-1' : 'pr-2'}`}
           {...props}
-        />
-        {/* floating label: centred when empty, small and raised when focused or filled */}
-        <label
-          htmlFor={id}
-          className={`pointer-events-none absolute top-[9px] origin-left text-[12px] font-medium transition-all duration-200 ease-out
-            ${Icon ? 'left-11' : 'left-4'}
-            ${error ? 'text-[#FF8A8A]' : 'text-[#9C948B] peer-focus:text-[#FFB347]'}
-            peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:text-[15px] peer-placeholder-shown:font-normal
-            peer-focus:top-[9px] peer-focus:translate-y-0 peer-focus:text-[12px] peer-focus:font-medium`}
-        >
-          {label}
-        </label>
-        {/* focus line */}
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-5 bottom-0 h-px origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#FFB347] to-transparent transition-transform duration-300 ease-out peer-focus:scale-x-100 ${error ? 'hidden' : ''}`}
         />
         {isPassword && (
           <button
@@ -270,9 +274,9 @@ export function Field({ label, error, hint, type = 'text', icon: Icon, right, cl
             onClick={() => setShow((v) => !v)}
             aria-label={show ? 'Hide password' : 'Show password'}
             aria-pressed={show}
-            className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl text-[#7D766F] transition-colors hover:bg-white/[0.07] hover:text-[#F6EBDD] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFB347]/60"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#8B8B93] transition-colors hover:bg-white/[0.08] hover:text-[#EDEDEF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
           >
-            {show ? <EyeOff size={17} /> : <Eye size={17} />}
+            {show ? <EyeOff size={16} /> : <Eye size={16} />}
           </button>
         )}
       </div>
@@ -280,7 +284,7 @@ export function Field({ label, error, hint, type = 'text', icon: Icon, right, cl
         <p
           id={`${id}-msg`}
           aria-live="polite"
-          className={`mt-2 pl-1 text-[12.5px] ${error ? 'text-[#FF8A8A]' : caps && isPassword ? 'text-[#FFB347]' : 'text-[#7D766F]'}`}
+          className={`mt-2 text-[12.5px] ${error ? 'text-[#FF8A8A]' : caps && isPassword ? 'text-[#FFB347]' : 'text-[#6E6E76]'}`}
         >
           {message}
         </p>
@@ -294,11 +298,11 @@ export function FormAlert({ children, tone = 'error' }) {
   const hasContent = React.Children.toArray(children).some((c) => (typeof c === 'string' ? c.trim() : !!c))
   if (!hasContent) return null
   const tones = {
-    error: 'border-[#FF6B6B]/25 bg-[#FF6B6B]/[0.07] text-[#FFB4B4]',
+    error: 'border-[#FF6B6B]/25 bg-[#FF6B6B]/[0.08] text-[#FFB4B4]',
     info: 'border-[#FFB347]/25 bg-[#FFB347]/[0.07] text-[#FFD9A6]',
   }
   return (
-    <div role="alert" className={`mb-6 flex items-start gap-2.5 rounded-2xl border px-4 py-3 text-[13.5px] leading-relaxed ${tones[tone]}`}>
+    <div role="alert" className={`mb-6 flex items-start gap-2.5 rounded-xl border px-4 py-3 text-[13.5px] leading-relaxed ${tones[tone]}`}>
       <AlertCircle size={16} className="mt-0.5 shrink-0" />
       <div>{children}</div>
     </div>
@@ -310,9 +314,9 @@ export function SubmitButton({ loading, children }) {
     <button
       type="submit"
       disabled={loading}
-      className="auth-btn group relative flex h-[54px] w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-b from-[#FFF4E4] to-[#F1DFC6] text-[15px] font-semibold text-black shadow-[0_10px_30px_-12px_rgba(255,179,71,0.55),inset_0_1px_0_rgba(255,255,255,0.8)] transition-[transform,box-shadow,filter] duration-200 hover:shadow-[0_14px_36px_-10px_rgba(255,179,71,0.75),inset_0_1px_0_rgba(255,255,255,0.8)] hover:brightness-[1.03] active:scale-[0.985] disabled:cursor-wait disabled:opacity-75 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FFB347]/35"
+      className="auth-btn group relative flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-[#EDEDEF] text-[15px] font-semibold text-black shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_8px_24px_-10px_rgba(255,255,255,0.35)] transition-[background-color,transform,box-shadow] duration-150 hover:bg-white active:scale-[0.985] disabled:cursor-wait disabled:opacity-75 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/25"
     >
-      <span aria-hidden="true" className="auth-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3 -translate-x-[120%] bg-gradient-to-r from-transparent via-white/70 to-transparent" />
+      <span aria-hidden="true" className="auth-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3 -translate-x-[120%] bg-gradient-to-r from-transparent via-white to-transparent opacity-80" />
       {loading && <Loader2 size={17} className="relative animate-spin" />}
       <span className="relative">{children}</span>
     </button>

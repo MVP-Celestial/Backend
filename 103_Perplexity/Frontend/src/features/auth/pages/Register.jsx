@@ -121,8 +121,7 @@ const Register = () => {
     <AuthLayout
       mode="register"
       eyebrow="Create account"
-      title="Start asking better questions"
-      subtitle="It takes less than a minute."
+      title="Welcome to LumineAi"
     >
       <FormAlert>{serverError}</FormAlert>
 

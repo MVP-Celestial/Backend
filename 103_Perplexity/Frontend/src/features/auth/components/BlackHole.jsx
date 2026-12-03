@@ -314,6 +314,9 @@ function compile(gl, type, src) {
   return s
 }
 
+// the disk ignites once per visit; switching Sign in <-> Create account doesn't replay it
+let ignited = false
+
 export default function BlackHole({ className = '', collapse = false }) {
   const canvasRef = useRef(null)
   const collapseRef = useRef(collapse)
@@ -429,7 +432,9 @@ export default function BlackHole({ className = '', collapse = false }) {
       }
       simTime += dt * (1 + 1.8 * ease.boost + 1.5 * collapseK) // spins faster when you get close / while collapsing
       const s = (now - start) / 1000
-      draw(simTime, Math.min(1, s / 1.8)) // 1.8s ignition
+      const intro = ignited ? 1 : Math.min(1, s / 1.8) // 1.8s ignition
+      if (intro >= 1) ignited = true
+      draw(simTime, intro)
       raf = requestAnimationFrame(loop)
     }
     const onVisibility = () => {
